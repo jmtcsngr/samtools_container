@@ -1,12 +1,16 @@
+ARG BASE_IMAGE=ubuntu:18.04
 ARG IRODS_VERSION="4.2.11"
+# Debian revision of the iRODS packages: 4.2.11 is "-1~<codename>", 4.3.4 is "-0~<codename>"
+ARG IRODS_PKG_REV=1
 ARG HTSLIB_VERSION=1.24
 ARG SAMTOOLS_VERSION=1.24
 ARG BCFTOOLS_VERSION=1.24
 ARG DEFLATE_VERSION=1.25
 
-FROM ubuntu:18.04 AS samtools_build
+FROM ${BASE_IMAGE} AS samtools_build
 
 ARG IRODS_VERSION
+ARG IRODS_PKG_REV
 ARG HTSLIB_VERSION
 ARG SAMTOOLS_VERSION
 ARG BCFTOOLS_VERSION
@@ -26,10 +30,9 @@ RUN apt-get update && \
       libgd-dev \
       liblzma-dev \
       libssl-dev \
-      libncurses5-dev \
+      libncurses-dev \
       curl \
       dirmngr \
-      git \
       gpg \
       gpg-agent \
       cmake \
@@ -42,13 +45,15 @@ ENV LANG=en_GB.UTF-8 \
     LANGUAGE=en_GB \
     LC_ALL=en_GB.UTF-8
 
-RUN curl -sSL https://packages.irods.org/irods-signing-key.asc | apt-key add - && \
-    echo "deb [arch=amd64] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
+RUN mkdir -p /etc/apt/keyrings && \
+    curl -sSL https://packages.irods.org/irods-signing-key.asc |\
+    gpg --dearmor -o /etc/apt/keyrings/irods.gpg && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
     tee /etc/apt/sources.list.d/renci-irods.list && \
     apt-get update && \
     apt-get install -q -y --no-install-recommends \
-    irods-dev="${IRODS_VERSION}-1~$(lsb_release -sc)" \
-    irods-runtime="${IRODS_VERSION}-1~$(lsb_release -sc)"
+    irods-dev="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)" \
+    irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)"
 
 RUN cd /tmp && \
     curl -sSL -O https://github.com/ebiggers/libdeflate/releases/download/v${DEFLATE_VERSION}/libdeflate-${DEFLATE_VERSION}.tar.gz && \
@@ -91,18 +96,20 @@ RUN cd /tmp && \
 #
 # Next stage: make everything smaller
 #
-FROM ubuntu:18.04
+FROM ${BASE_IMAGE}
 
 ARG IRODS_VERSION
+ARG IRODS_PKG_REV
 ARG DEFLATE_VERSION
 
 # liburi-perl - is required for plot-bamstats
+# libcurl4 was renamed libcurl4t64 in Ubuntu 24.04
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
     apt-get install -qq -y --no-install-recommends \
       ca-certificates \
       curl \
-      libcurl4 \
+      $(apt-cache show libcurl4t64 >/dev/null 2>&1 && echo libcurl4t64 || echo libcurl4) \
       libssl-dev \
       liburi-perl \
       lsb-release \
@@ -114,12 +121,14 @@ RUN apt-get update && \
     locale-gen en_GB en_GB.UTF-8 && \
     localedef -i en_GB -c -f UTF-8 -A /usr/share/locale/locale.alias en_GB.UTF-8
 
-RUN curl -sSL https://packages.irods.org/irods-signing-key.asc | apt-key add - && \
-    echo "deb [arch=amd64] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
+RUN mkdir -p /etc/apt/keyrings && \
+    curl -sSL https://packages.irods.org/irods-signing-key.asc |\
+    gpg --dearmor -o /etc/apt/keyrings/irods.gpg && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
     tee /etc/apt/sources.list.d/renci-irods.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      irods-runtime="${IRODS_VERSION}-1~$(lsb_release -sc)"
+      irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)"
 
 RUN apt-get autoremove --yes && \
     apt-get clean --yes
@@ -142,7 +151,9 @@ ARG USER=appuser
 ARG UID=1000
 ARG GID=$UID
 
-RUN groupadd --gid $GID $USER && \
+# Ubuntu 24.04 images ship an "ubuntu" user with UID/GID 1000; remove it so ours can take that ID
+RUN if id ubuntu >/dev/null 2>&1; then userdel --remove ubuntu; fi && \
+    groupadd --gid $GID $USER && \
     useradd --uid $UID --gid $GID --shell /bin/bash --create-home $USER
 
 USER $USER

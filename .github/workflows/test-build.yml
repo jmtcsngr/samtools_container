@@ -1,0 +1,77 @@
+name: "Test build"
+
+# Throwaway: build each iRODS variant and smoke-test it. Nothing is pushed.
+on:
+  push:
+    branches:
+      - "test/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - irods: "4.2.11"
+            base: "ubuntu:18.04"
+            pkg_rev: "1"
+          - irods: "4.3.4"
+            base: "ubuntu:24.04"
+            pkg_rev: "0"
+
+    defaults:
+      run:
+        shell: bash -e -o pipefail {0}
+
+    env:
+      IMAGE: "samtools-test:irods-${{ matrix.irods }}"
+
+    steps:
+      - name: "Checkout code"
+        uses: actions/checkout@v7
+
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v4
+
+      - name: "Build image"
+        run: |
+          docker buildx build --progress=plain --load \
+            --build-context singularity=singularity \
+            --build-arg BASE_IMAGE=${{ matrix.base }} \
+            --build-arg IRODS_VERSION=${{ matrix.irods }} \
+            --build-arg IRODS_PKG_REV=${{ matrix.pkg_rev }} \
+            --build-arg DOCKER_IMAGE=samtools \
+            --build-arg DOCKER_TAG=test-irods-${{ matrix.irods }} \
+            --tag "$IMAGE" \
+            --file docker/Dockerfile docker
+
+      - name: "Smoke test: tools run"
+        run: |
+          docker run --rm "$IMAGE" samtools --version
+          docker run --rm "$IMAGE" bcftools --version
+          docker run --rm "$IMAGE" htsfile --version
+          docker run --rm "$IMAGE" bash -c \
+            'while read -r exe; do command -v "$exe" || { echo "MISSING: $exe"; exit 1; }; done < /opt/wtsi-npg/etc/manifest.txt'
+
+      - name: "Smoke test: iRODS plugin links and loads"
+        run: |
+          docker run --rm "$IMAGE" bash -c '
+            set -e
+            ls -l /usr/local/libexec/htslib/
+            ldd /usr/local/libexec/htslib/hfile_irods.so
+            if ldd /usr/local/libexec/htslib/hfile_irods.so | grep -q "not found"; then
+              echo "FAIL: unresolved libraries"; exit 1
+            fi'
+          # No iRODS environment here, so this must fail. We want an iRODS
+          # error, which shows the plugin loaded, not "Protocol not supported".
+          out=$(docker run --rm "$IMAGE" samtools view irods:/no/such/zone/x.bam 2>&1 || true)
+          echo "$out"
+          if grep -qi "protocol not supported" <<< "$out"; then
+            echo "FAIL: irods: scheme not handled; plugin did not load"; exit 1
+          fi
+
+      - name: "Image size"
+        run: docker image ls "$IMAGE"
