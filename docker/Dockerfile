@@ -36,6 +36,7 @@ RUN apt-get update && \
       liblzma-dev \
       libssl-dev \
       libncurses-dev \
+      zlib1g-dev \
       curl \
       dirmngr \
       gpg \
