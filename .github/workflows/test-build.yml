@@ -10,6 +10,77 @@ on:
   workflow_dispatch:
 
 jobs:
+  makefile:
+    # Build both images through docker/Makefile, as the release workflow does,
+    # and check tags. Nothing is pushed: push is only dry-run.
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        shell: bash -e -o pipefail {0}
+
+    env:
+      DOCKER_PREFIX: "ghcr.io/makefile-test"
+
+    steps:
+      - name: "Free disk space on the runner"
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be  # v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: false
+          swap-storage: false
+
+      - name: "Checkout code"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "Set up Docker Buildx"
+        uses: docker/setup-buildx-action@v4
+
+      - name: "Dry run"
+        run: |
+          cd docker
+          git describe --always
+          make -n DOCKER_PREFIX=$DOCKER_PREFIX
+          echo "------ push"
+          make -n push DOCKER_PREFIX=$DOCKER_PREFIX
+
+      - name: "Build with make"
+        run: |
+          cd docker
+          docker buildx use default
+          make DOCKER_PREFIX=$DOCKER_PREFIX
+
+      - name: "Check tags and baked-in DOCKER_TAG"
+        run: |
+          tag=$(git describe --always)
+          docker images "$DOCKER_PREFIX/samtools"
+          for v in 4.2.11 4.3.4; do
+            img="$DOCKER_PREFIX/samtools:$tag-irods-$v"
+            baked=$(docker run --rm "$img" printenv DOCKER_TAG)
+            echo "$img: DOCKER_TAG=$baked"
+            [ "$baked" = "$tag-irods-$v" ] || { echo "FAIL: wrong DOCKER_TAG"; exit 1; }
+            docker run --rm "$img" bash -c 'dpkg-query -W irods-runtime; . /etc/os-release; echo "$PRETTY_NAME"'
+          done
+          latest=$(docker image inspect -f '{{.Id}}' "$DOCKER_PREFIX/samtools:latest")
+          want=$(docker image inspect -f '{{.Id}}' "$DOCKER_PREFIX/samtools:$tag-irods-4.2.11")
+          [ "$latest" = "$want" ] || { echo "FAIL: latest is not the 4.2.11 image"; exit 1; }
+          echo "latest -> $tag-irods-4.2.11: OK"
+
+      - name: "Check a generated Singularity wrapper"
+        run: |
+          tag=$(git describe --always)
+          mkdir -p /tmp/wrappers && chmod 777 /tmp/wrappers
+          docker run --rm -v /tmp/wrappers:/mnt/tmp "$DOCKER_PREFIX/samtools:$tag-irods-4.3.4" \
+            singularity-wrapper -p /mnt/tmp install
+          cat /tmp/wrappers/bin/samtools
+          grep -q "DOCKER_TAG=\"$tag-irods-4.3.4\"" /tmp/wrappers/bin/samtools
+
   build:
     runs-on: ubuntu-latest
 
