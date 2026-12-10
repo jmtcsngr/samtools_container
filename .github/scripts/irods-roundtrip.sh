@@ -13,7 +13,7 @@ set -euo pipefail
 echo "### Installing iCommands (test only, for iinit/ils)"
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
-    "irods-icommands=${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)" >/dev/null
+    "irods-icommands=${IRODS_VERSION}-${IRODS_PKG_REV}~$(. /etc/os-release && echo "$VERSION_CODENAME")" >/dev/null
 
 mkdir -p "$HOME/.irods"
 cat > "$HOME/.irods/irods_environment.json" <<'EOF'

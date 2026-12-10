@@ -1,7 +1,13 @@
-ARG BASE_IMAGE=ubuntu:18.04
-ARG IRODS_VERSION="4.2.11"
-# Debian revision of the iRODS packages: 4.2.11 is "-1~<codename>", 4.3.4 is "-0~<codename>"
-ARG IRODS_PKG_REV=1
+# Per-variant build args, set by the Makefile for each iRODS version:
+#   BASE_IMAGE     e.g. ubuntu:18.04
+#   IRODS_VERSION  e.g. 4.2.11
+#   IRODS_PKG_REV  Debian revision of the iRODS packages ("-1~<codename>" for 4.2.11,
+#                  "-0~<codename>" for 4.3.4)
+ARG BASE_IMAGE
+ARG IRODS_VERSION
+ARG IRODS_PKG_REV
+
+# Tool versions, the same for every image
 ARG HTSLIB_VERSION=1.24
 ARG SAMTOOLS_VERSION=1.24
 ARG BCFTOOLS_VERSION=1.24
@@ -27,7 +33,6 @@ RUN apt-get update && \
       automake \
       libbz2-dev \
       libcurl4-openssl-dev \
-      libgd-dev \
       liblzma-dev \
       libssl-dev \
       libncurses-dev \
@@ -36,7 +41,6 @@ RUN apt-get update && \
       gpg \
       gpg-agent \
       cmake \
-      lsb-release \
       locales && \
       locale-gen en_GB en_GB.UTF-8 && \
       localedef -i en_GB -c -f UTF-8 -A /usr/share/locale/locale.alias en_GB.UTF-8
@@ -45,21 +49,23 @@ ENV LANG=en_GB.UTF-8 \
     LANGUAGE=en_GB \
     LC_ALL=en_GB.UTF-8
 
-RUN mkdir -p /etc/apt/keyrings && \
+RUN . /etc/os-release && \
+    mkdir -p /etc/apt/keyrings && \
     curl -sSL https://packages.irods.org/irods-signing-key.asc |\
     gpg --dearmor -o /etc/apt/keyrings/irods.gpg && \
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
-    tee /etc/apt/sources.list.d/renci-irods.list && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ ${VERSION_CODENAME} main" \
+      > /etc/apt/sources.list.d/renci-irods.list && \
     apt-get update && \
     apt-get install -q -y --no-install-recommends \
-    irods-dev="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)" \
-    irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)"
+    irods-dev="${IRODS_VERSION}-${IRODS_PKG_REV}~${VERSION_CODENAME}" \
+    irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~${VERSION_CODENAME}"
 
 RUN cd /tmp && \
     curl -sSL -O https://github.com/ebiggers/libdeflate/releases/download/v${DEFLATE_VERSION}/libdeflate-${DEFLATE_VERSION}.tar.gz && \
     tar xzf libdeflate-${DEFLATE_VERSION}.tar.gz && \
     cd libdeflate-${DEFLATE_VERSION} && \
     cmake . && \
+    make -j"$(nproc)" && \
     make install
 
 RUN cd /tmp && \
@@ -67,7 +73,7 @@ RUN cd /tmp && \
     tar xfj htslib-${HTSLIB_VERSION}.tar.bz2 && \
     cd htslib-${HTSLIB_VERSION} && \
     ./configure --enable-plugins --with-libdeflate && \
-    make && \
+    make -j"$(nproc)" && \
     make install && \
     ldconfig
 
@@ -89,6 +95,7 @@ RUN cd /tmp && \
     tar xfj samtools-${SAMTOOLS_VERSION}.tar.bz2 && \
     cd samtools-${SAMTOOLS_VERSION} && \
     ./configure --with-htslib=/tmp/htslib-${HTSLIB_VERSION} && \
+    make -j"$(nproc)" && \
     make install
 
 RUN cd /tmp && \
@@ -96,6 +103,7 @@ RUN cd /tmp && \
     tar xfj bcftools-${BCFTOOLS_VERSION}.tar.bz2 && \
     cd bcftools-${BCFTOOLS_VERSION} && \
     ./configure --with-htslib=/tmp/htslib-${HTSLIB_VERSION} && \
+    make -j"$(nproc)" && \
     make install
 
 #
@@ -105,38 +113,40 @@ FROM ${BASE_IMAGE}
 
 ARG IRODS_VERSION
 ARG IRODS_PKG_REV
-ARG DEFLATE_VERSION
 
-# liburi-perl - is required for plot-bamstats
-# libcurl4 was renamed libcurl4t64 in Ubuntu 24.04
-RUN apt-get update && \
+# liburi-perl is required for plot-bamstats.
+# libcurl4 was renamed libcurl4t64 in Ubuntu 24.04.
+# gpg is only needed to add the iRODS apt repository; it is removed again afterwards.
+RUN . /etc/os-release && \
+    apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
-    apt-get install -qq -y --no-install-recommends \
+    DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
       ca-certificates \
       curl \
       $(apt-cache show libcurl4t64 >/dev/null 2>&1 && echo libcurl4t64 || echo libcurl4) \
-      libssl-dev \
       liburi-perl \
-      lsb-release \
       gnuplot \
       gpg \
-      gpg-agent \
       perl \
       locales && \
     locale-gen en_GB en_GB.UTF-8 && \
-    localedef -i en_GB -c -f UTF-8 -A /usr/share/locale/locale.alias en_GB.UTF-8
-
-RUN mkdir -p /etc/apt/keyrings && \
+    localedef -i en_GB -c -f UTF-8 -A /usr/share/locale/locale.alias en_GB.UTF-8 && \
+    mkdir -p /etc/apt/keyrings && \
     curl -sSL https://packages.irods.org/irods-signing-key.asc |\
     gpg --dearmor -o /etc/apt/keyrings/irods.gpg && \
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ $(lsb_release -sc) main" |\
-    tee /etc/apt/sources.list.d/renci-irods.list && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ ${VERSION_CODENAME} main" \
+      > /etc/apt/sources.list.d/renci-irods.list && \
     apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~$(lsb_release -sc)"
+      irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~${VERSION_CODENAME}" && \
+    apt-mark auto gpg && \
+    DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN apt-get autoremove --yes && \
-    apt-get clean --yes
+ENV LANG=en_GB.UTF-8 \
+    LANGUAGE=en_GB \
+    LC_ALL=en_GB.UTF-8
 
 COPY --from=samtools_build /usr/local /usr/local
 

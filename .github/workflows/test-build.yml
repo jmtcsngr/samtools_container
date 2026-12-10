@@ -150,6 +150,31 @@ jobs:
           docker run --rm "$IMAGE" bash -c \
             'while read -r exe; do command -v "$exe" || { echo "MISSING: $exe"; exit 1; }; done < /opt/wtsi-npg/etc/manifest.txt'
 
+      - name: "Clean-up checks"
+        run: |
+          docker run --rm "$IMAGE" bash -c '
+            set -e
+            echo "LANG=$LANG LC_ALL=$LC_ALL"
+            [ "$LC_ALL" = "en_GB.UTF-8" ] || { echo "FAIL: LC_ALL not set"; exit 1; }
+            for p in gpg gpg-agent lsb-release libssl-dev; do
+              if dpkg-query -W -f="\${Status}" "$p" 2>/dev/null | grep -q "install ok installed"; then
+                echo "FAIL: $p still installed"; exit 1
+              fi
+            done
+            n=$(find /var/lib/apt/lists -type f ! -name lock | wc -l)
+            echo "apt list files: $n"; [ "$n" -eq 0 ] || { echo "FAIL: apt lists not cleaned"; exit 1; }
+            dpkg-query -W -f="\${Package} \${Version}\n" | grep -E "^(irods|libssl|libcrypto|libcurl)" || true
+            head -1 /usr/local/bin/singularity-wrapper'
+
+      - name: "Installed tools vs manifest"
+        run: |
+          docker run --rm "$IMAGE" bash -c '
+            cd /usr/local/bin
+            echo "--- in /usr/local/bin, not in manifest:"
+            ls -1 | grep -vxF -f /opt/wtsi-npg/etc/manifest.txt | grep -v "^singularity-" || true
+            echo "--- in manifest, not in /usr/local/bin:"
+            grep -vxF -f <(ls -1) /opt/wtsi-npg/etc/manifest.txt || true'
+
       - name: "Smoke test: iRODS plugin links"
         run: |
           docker run --rm "$IMAGE" bash -c '
