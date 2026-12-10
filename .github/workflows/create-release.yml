@@ -6,6 +6,10 @@ on:
       - "*"
   workflow_dispatch:
 
+permissions:
+  contents: write   # create the GitHub release
+  packages: write   # push images to ghcr.io
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -48,9 +52,7 @@ jobs:
 
     needs: release
 
-    # Workaround for https://github.com/actions/runner/issues/1483
-    # Actions coerces boolean to string
-    if: needs.release.outputs.isRelease == 'true'
+    # Beta branch: deploy images for prereleases too, not only for releases from master
 
     steps:
       - name: "Free disk space on the runner"
