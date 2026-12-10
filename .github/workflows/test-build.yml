@@ -156,6 +156,8 @@ jobs:
             set -e
             echo "LANG=$LANG LC_ALL=$LC_ALL"
             [ "$LC_ALL" = "en_GB.UTF-8" ] || { echo "FAIL: LC_ALL not set"; exit 1; }
+            if [ -n "${DEBIAN_FRONTEND:-}" ]; then echo "FAIL: DEBIAN_FRONTEND set in image"; exit 1; fi
+            echo "DEBIAN_FRONTEND not set in image: OK"
             for p in gpg gpg-agent lsb-release libssl-dev; do
               if dpkg-query -W -f="\${Status}" "$p" 2>/dev/null | grep -q "install ok installed"; then
                 echo "FAIL: $p still installed"; exit 1

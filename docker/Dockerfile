@@ -1,11 +1,9 @@
-# Per-variant build args, set by the Makefile for each iRODS version:
-#   BASE_IMAGE     e.g. ubuntu:18.04
-#   IRODS_VERSION  e.g. 4.2.11
-#   IRODS_PKG_REV  Debian revision of the iRODS packages ("-1~<codename>" for 4.2.11,
-#                  "-0~<codename>" for 4.3.4)
-ARG BASE_IMAGE
-ARG IRODS_VERSION
-ARG IRODS_PKG_REV
+# Per-variant build args. The Makefile sets them for each iRODS version;
+# the defaults build the iRODS 4.2.11 image.
+ARG BASE_IMAGE=ubuntu:18.04
+ARG IRODS_VERSION=4.2.11
+# Debian revision of the iRODS packages: 4.2.11 is "-1~<codename>", 4.3.4 is "-0~<codename>"
+ARG IRODS_PKG_REV=1
 
 # Tool versions, the same for every image
 ARG HTSLIB_VERSION=1.24
@@ -15,6 +13,8 @@ ARG DEFLATE_VERSION=1.25
 
 FROM ${BASE_IMAGE} AS samtools_build
 
+# Build-time only: not kept in the image's environment
+ARG DEBIAN_FRONTEND=noninteractive
 ARG IRODS_VERSION
 ARG IRODS_PKG_REV
 ARG HTSLIB_VERSION
@@ -23,7 +23,7 @@ ARG BCFTOOLS_VERSION
 ARG DEFLATE_VERSION
 
 RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
+    apt-get upgrade -y && \
     apt-get install -qq -y --no-install-recommends \
       git \
       ca-certificates \
@@ -112,6 +112,8 @@ RUN cd /tmp && \
 #
 FROM ${BASE_IMAGE}
 
+# Build-time only: not kept in the image's environment
+ARG DEBIAN_FRONTEND=noninteractive
 ARG IRODS_VERSION
 ARG IRODS_PKG_REV
 
@@ -120,8 +122,8 @@ ARG IRODS_PKG_REV
 # gpg is only needed to add the iRODS apt repository; it is removed again afterwards.
 RUN . /etc/os-release && \
     apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
+    apt-get upgrade -y && \
+    apt-get install -qq -y --no-install-recommends \
       ca-certificates \
       curl \
       $(apt-cache show libcurl4t64 >/dev/null 2>&1 && echo libcurl4t64 || echo libcurl4) \
@@ -138,10 +140,10 @@ RUN . /etc/os-release && \
     echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/irods.gpg] https://packages.irods.org/apt/ ${VERSION_CODENAME} main" \
       > /etc/apt/sources.list.d/renci-irods.list && \
     apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    apt-get install -y --no-install-recommends \
       irods-runtime="${IRODS_VERSION}-${IRODS_PKG_REV}~${VERSION_CODENAME}" && \
     apt-mark auto gpg && \
-    DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y && \
+    apt-get autoremove --purge -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
