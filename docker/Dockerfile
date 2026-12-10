@@ -6,9 +6,6 @@ ARG HTSLIB_VERSION=1.24
 ARG SAMTOOLS_VERSION=1.24
 ARG BCFTOOLS_VERSION=1.24
 ARG DEFLATE_VERSION=1.25
-# Extra CPPFLAGS for htslib-plugins, e.g. "-Dhfile_plugin_init=hfile_plugin_init_hfile_irods"
-# to make htslib load hfile_irods with RTLD_GLOBAL (the plugin only does this itself for iRODS 4.2)
-ARG HTSLIB_PLUGINS_CPPFLAGS=""
 
 FROM ${BASE_IMAGE} AS samtools_build
 
@@ -18,7 +15,6 @@ ARG HTSLIB_VERSION
 ARG SAMTOOLS_VERSION
 ARG BCFTOOLS_VERSION
 ARG DEFLATE_VERSION
-ARG HTSLIB_PLUGINS_CPPFLAGS
 
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
@@ -75,12 +71,14 @@ RUN cd /tmp && \
     make install && \
     ldconfig
 
+# Build hfile_irods so htslib loads it with RTLD_GLOBAL. Without this it segfaults
+# on iRODS 4.3.x (htslib-plugins issue 7); its Makefile only does this for iRODS 4.2.
 RUN cd /tmp && \
     curl -sSL -O "https://github.com/samtools/htslib-plugins/archive/refs/tags/201712.tar.gz" && \
     tar xfz 201712.tar.gz && \
     cd htslib-plugins-201712 && \
     export IRODS_HOME=/usr/include/irods && \
-    make CPPFLAGS="${HTSLIB_PLUGINS_CPPFLAGS}" && \
+    make CPPFLAGS="-Dhfile_plugin_init=hfile_plugin_init_hfile_irods" && \
     make install
 
 RUN cd /tmp && \

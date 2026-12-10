@@ -17,24 +17,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: "4.2.11 (control)"
+          - name: "4.2.11"
             irods: "4.2.11"
             base: "ubuntu:18.04"
             pkg_rev: "1"
             server_image: "ghcr.io/wtsi-npg/ub-18.04-irods-4.2.11:latest"
-            plugin_cppflags: ""
           - name: "4.3.4"
             irods: "4.3.4"
             base: "ubuntu:24.04"
             pkg_rev: "0"
             server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.4:latest"
-            plugin_cppflags: ""
-          - name: "4.3.4 + RTLD_GLOBAL"
-            irods: "4.3.4"
-            base: "ubuntu:24.04"
-            pkg_rev: "0"
-            server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.4:latest"
-            plugin_cppflags: "-Dhfile_plugin_init=hfile_plugin_init_hfile_irods"
 
     name: "build ${{ matrix.name }}"
 
@@ -74,7 +66,6 @@ jobs:
             --build-arg BASE_IMAGE=${{ matrix.base }} \
             --build-arg IRODS_VERSION=${{ matrix.irods }} \
             --build-arg IRODS_PKG_REV=${{ matrix.pkg_rev }} \
-            --build-arg HTSLIB_PLUGINS_CPPFLAGS="${{ matrix.plugin_cppflags }}" \
             --build-arg DOCKER_IMAGE=samtools \
             --build-arg DOCKER_TAG=test-irods-${{ matrix.irods }} \
             --tag "$IMAGE" \
