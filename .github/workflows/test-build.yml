@@ -87,8 +87,11 @@ jobs:
             if ldd /usr/local/libexec/htslib/hfile_irods.so | grep "not found"; then
               echo "FAIL: unresolved libraries"; exit 1
             fi
-            # Which init symbol: hfile_plugin_init_hfile_irods means htslib loads it RTLD_GLOBAL
-            grep -ao "hfile_plugin_init[a-z_]*" /usr/local/libexec/htslib/hfile_irods.so | sort -u'
+            # hfile_plugin_init_hfile_irods means htslib loads it RTLD_GLOBAL (needed on 4.3.x)
+            grep -ao "hfile_plugin_init[a-z_]*" /usr/local/libexec/htslib/hfile_irods.so | sort -u
+            if ! grep -q hfile_plugin_init_hfile_irods /usr/local/libexec/htslib/hfile_irods.so; then
+              echo "FAIL: hfile_irods not built for RTLD_GLOBAL loading"; exit 1
+            fi'
 
       - name: "iRODS round trip: write and read a CRAM via irods:"
         run: |

@@ -71,14 +71,17 @@ RUN cd /tmp && \
     make install && \
     ldconfig
 
-# Build hfile_irods so htslib loads it with RTLD_GLOBAL. Without this it segfaults
-# on iRODS 4.3.x (htslib-plugins issue 7); its Makefile only does this for iRODS 4.2.
+# The plugin's Makefile only builds hfile_irods for RTLD_GLOBAL loading on iRODS 4.2;
+# patch it to do the same on 4.3, where hfile_irods otherwise segfaults (htslib-plugins issue 7).
+COPY patches/htslib-plugins-201712-irods-4.3.patch /tmp/
+
 RUN cd /tmp && \
     curl -sSL -O "https://github.com/samtools/htslib-plugins/archive/refs/tags/201712.tar.gz" && \
     tar xfz 201712.tar.gz && \
     cd htslib-plugins-201712 && \
+    patch -p1 < /tmp/htslib-plugins-201712-irods-4.3.patch && \
     export IRODS_HOME=/usr/include/irods && \
-    make CPPFLAGS="-Dhfile_plugin_init=hfile_plugin_init_hfile_irods" && \
+    make && \
     make install
 
 RUN cd /tmp && \
