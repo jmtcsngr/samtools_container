@@ -6,6 +6,9 @@ ARG HTSLIB_VERSION=1.24
 ARG SAMTOOLS_VERSION=1.24
 ARG BCFTOOLS_VERSION=1.24
 ARG DEFLATE_VERSION=1.25
+# Extra CPPFLAGS for htslib-plugins, e.g. "-Dhfile_plugin_init=hfile_plugin_init_hfile_irods"
+# to make htslib load hfile_irods with RTLD_GLOBAL (the plugin only does this itself for iRODS 4.2)
+ARG HTSLIB_PLUGINS_CPPFLAGS=""
 
 FROM ${BASE_IMAGE} AS samtools_build
 
@@ -15,6 +18,7 @@ ARG HTSLIB_VERSION
 ARG SAMTOOLS_VERSION
 ARG BCFTOOLS_VERSION
 ARG DEFLATE_VERSION
+ARG HTSLIB_PLUGINS_CPPFLAGS
 
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
@@ -76,7 +80,7 @@ RUN cd /tmp && \
     tar xfz 201712.tar.gz && \
     cd htslib-plugins-201712 && \
     export IRODS_HOME=/usr/include/irods && \
-    make && \
+    make CPPFLAGS="${HTSLIB_PLUGINS_CPPFLAGS}" && \
     make install
 
 RUN cd /tmp && \
