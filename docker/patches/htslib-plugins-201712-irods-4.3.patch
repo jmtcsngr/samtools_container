@@ -1,0 +1,15 @@
+--- a/Makefile
++++ b/Makefile
+@@ -188,8 +188,11 @@
+ IRODS_LIBS = -lirods_client -lirods_client_api_table -lirods_client_plugins -lirods_client_api -lirods_client_core \
+ 	-ljansson -lboost_program_options -lboost_filesystem -lboost_chrono -lboost_regex -lboost_thread -lboost_system -lssl -lcrypto -lrt -lstdc++
+ 
+-else ifneq "$(findstring rods4.2.,$(IRODS_VERSION))" ""
++else ifneq "$(findstring rods4.2.,$(IRODS_VERSION))$(findstring rods4.3.,$(IRODS_VERSION))" ""
+ 
++# iRODS 4.3.x needs the same RTLD_GLOBAL loading as 4.2.x: without it
++# hfile_irods segfaults in rcConnect() (htslib-plugins issue 7).
++#
+ # iRODS 4.2.x has its own plugins (eg libtcp_client.so) and a complete set 
+ # of shared libraries. However, iRODS uses dynamic_cast to cast some 
+ # classes defined in plugins and this does not work with some c++ ABIs
